@@ -1,0 +1,75 @@
+services:
+  mlops-demo:
+    build: .
+    container_name: mlops-minilm-demo
+    image: mlops-minilm-demo:latest
+    ports:
+      - "5001:5000"  # MLflow UI (mapped to 5001 to avoid macOS Control Center conflict)
+    volumes:
+      - ./mlruns:/app/mlruns  # Persist MLflow runs
+      - ./models:/app/models  # Persist trained models
+      - ./cache:/root/.cache/huggingface  # Cache downloaded models
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=file:///app/mlruns
+      - MLFLOW_DEFAULT_ARTIFACT_ROOT=/app/mlruns
+    command: >
+      sh -c "
+        echo 'Starting Lightweight MLOps Demo...' &&
+        python train_light.py &&
+        echo '' &&
+        echo '🎉 Demo completed successfully!' &&
+        echo '' &&
+        echo '📊 Starting MLflow UI server...' &&
+        echo '   (Training is complete - only the UI server is running)' &&
+        echo '🔗 Access MLflow UI at: http://localhost:5001' &&
+        echo '⏹️  To stop: docker-compose down' &&
+        echo '' &&
+        mlflow ui --host 0.0.0.0 --port 5000 --backend-store-uri file:///app/mlruns
+      "
+    healthcheck:
+      test: ["CMD", "python", "health_check.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Alternative service for just running training (exits cleanly)
+  train-only:
+    build: .
+    container_name: mlops-train-only
+    image: mlops-minilm-demo:latest
+    volumes:
+      - ./mlruns:/app/mlruns
+      - ./models:/app/models
+      - ./cache:/root/.cache/huggingface  # Cache downloaded models
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=file:///app/mlruns
+      - MLFLOW_DEFAULT_ARTIFACT_ROOT=/app/mlruns
+    command: python train_light.py
+    profiles:
+      - train
+
+  # Quick demo service (runs training and exits)
+  demo:
+    build: .
+    container_name: mlops-demo-quick
+    image: mlops-minilm-demo:latest
+    volumes:
+      - ./mlruns:/app/mlruns
+      - ./models:/app/models
+      - ./cache:/root/.cache/huggingface  # Cache downloaded models
+    environment:
+      - MLFLOW_BACKEND_STORE_URI=file:///app/mlruns
+      - MLFLOW_DEFAULT_ARTIFACT_ROOT=/app/mlruns
+    command: >
+      sh -c "
+        echo '🚀 Running Quick MLOps Demo...' &&
+        python train_light.py &&
+        echo '' &&
+        echo '✅ Demo completed! Results saved to ./mlruns/' &&
+        echo '🔗 To view results: mlflow ui' &&
+        echo '   Then open: http://localhost:5000'
+      "
+    profiles:
+      - demo
+
